@@ -73,9 +73,10 @@ async function run() {
 
     const shots = [
       { file: '01_start_play.png', started: false, time: 1.0 },
-      { file: '02_blooming.png', started: true, time: 9.5 },
-      { file: '03_macro_stem.png', started: true, time: 14.0 },
-      { file: '04_final_quote.png', started: true, time: 24.0 },
+      { file: '02_flower_hero.png', started: true, time: 18.8 },
+      { file: '03_morph_swirl.png', started: true, time: 23.0 },
+      { file: '04_portrait.png', started: true, time: 26.6 },
+      { file: '05_final_quote.png', started: true, time: 29.0 },
     ];
 
     for (const s of shots) {

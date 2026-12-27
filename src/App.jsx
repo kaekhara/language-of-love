@@ -5,9 +5,10 @@ import { createAmbientAudio } from './audio/ambientAudio.js';
 
 const PHASES = [
   { id: 'bud', label: 'bud', start: 0.0 },
-  { id: 'stem', label: 'stem', start: 3.0 },
-  { id: 'bloom', label: 'bloom', start: 5.6 },
-  { id: 'quote', label: 'quote', start: 21.2 },
+  { id: 'stem', label: 'stem', start: 2.8 },
+  { id: 'bloom', label: 'bloom', start: 5.2 },
+  { id: 'you', label: 'you', start: 20.2 },
+  { id: 'quote', label: 'quote', start: 27.2 },
 ];
 
 function easeOutCubic(t) {
@@ -238,7 +239,7 @@ export default function App() {
   const langProgress = easeOutCubic(Math.min(1, uiTime / 2.2));
   const displayedLanguages = Math.max(1, Math.round(langProgress * TOTAL_LANGUAGES));
   const timelinePct = Math.min(100, (uiTime / DURATION_INTRO) * 100);
-  const showQuote = started && uiTime >= 21.2;
+  const showQuote = started && uiTime >= 27.2;
 
   return (
     <main className="experience">

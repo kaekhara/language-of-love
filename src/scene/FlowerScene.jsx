@@ -13,7 +13,7 @@ import {
   STARDUST_FRAGMENT_SHADER,
 } from './wordShaders.js';
 
-export const DURATION_INTRO = 24.0;
+export const DURATION_INTRO = 28.5;
 
 function smoothstep(edge0, edge1, x) {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -24,8 +24,51 @@ function easeInOutQuad(t) {
   return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 }
 
+function unpackPortraitBin(buffer, flowerScales) {
+  const view = new DataView(buffer);
+  const count = Math.min(TOTAL_SENTENCES, Math.floor(buffer.byteLength / 12));
+
+  const pPosOrder = new Float32Array(TOTAL_SENTENCES * 4);
+  const pColBright = new Float32Array(TOTAL_SENTENCES * 4);
+  const packedScales = new Float32Array(TOTAL_SENTENCES * 4);
+
+  for (let i = 0; i < count; i++) {
+    const off = i * 12;
+    const x = view.getInt16(off + 0, true) / 4096.0;
+    const y = view.getInt16(off + 2, true) / 4096.0;
+    const z = view.getInt16(off + 4, true) / 4096.0;
+    const r = view.getUint8(off + 6) / 255.0;
+    const g = view.getUint8(off + 7) / 255.0;
+    const b = view.getUint8(off + 8) / 255.0;
+    const rawScaleH = 0.008 + (view.getUint8(off + 9) / 255.0) * 0.070;
+    const bright = view.getUint8(off + 10) / 255.0;
+    const order = view.getUint8(off + 11) / 255.0;
+
+    pPosOrder[i * 4 + 0] = x;
+    pPosOrder[i * 4 + 1] = y;
+    pPosOrder[i * 4 + 2] = z;
+    pPosOrder[i * 4 + 3] = order;
+
+    pColBright[i * 4 + 0] = r;
+    pColBright[i * 4 + 1] = g;
+    pColBright[i * 4 + 2] = b;
+    pColBright[i * 4 + 3] = bright;
+
+    // Preserve natural glyph aspect ratio while capping width so features never smear horizontally
+    const fW = flowerScales[i * 2 + 0];
+    const fH = Math.max(0.001, flowerScales[i * 2 + 1]);
+    const origAspect = fW / fH;
+    const adjH = rawScaleH * Math.min(1.0, 2.95 / Math.max(1.0, origAspect));
+    packedScales[i * 4 + 0] = fW;
+    packedScales[i * 4 + 1] = fH;
+    packedScales[i * 4 + 2] = adjH * origAspect;
+    packedScales[i * 4 + 3] = adjH;
+  }
+
+  return { pPosOrder, pColBright, packedScales };
+}
+
 function computeCameraPose(timeSec, aspect, idle, yawOffset, pitchOffset, outPos, outLook) {
-  // Automatically pull back on narrow portrait phone screens so no petals clip horizontally
   const aspectScale = aspect < 0.85 ? Math.pow(0.85 / Math.max(0.42, aspect), 0.86) : 1.0;
 
   let baseR = 9.0;
@@ -38,48 +81,60 @@ function computeCameraPose(timeSec, aspect, idle, yawOffset, pitchOffset, outPos
     baseR = 9.6 * aspectScale;
     baseY = 0.4 + Math.sin(timeSec * 0.25) * 0.3;
     lookY = -0.2;
-  } else if (timeSec < 5.6) {
-    // 0.0 -> 5.6s: Phrases swirl inward and form glowing rosebud + stem
-    const p = smoothstep(0.0, 5.6, timeSec);
+  } else if (timeSec < 5.2) {
+    // 0.0 -> 5.2s: Bud & stem assembly
+    const p = smoothstep(0.0, 5.2, timeSec);
     baseAngle = THREE.MathUtils.lerp(-0.12, 0.24, p);
     baseR = THREE.MathUtils.lerp(9.6, 7.9, p) * aspectScale;
     baseY = THREE.MathUtils.lerp(-0.25, 0.05, p);
     lookY = THREE.MathUtils.lerp(-0.9, -0.58, p);
-  } else if (timeSec < 11.8) {
-    // 5.6 -> 11.8s: Slow graceful arc as all 6 petal rings unfurl
-    const p = easeInOutQuad((timeSec - 5.6) / 6.2);
+  } else if (timeSec < 11.2) {
+    // 5.2 -> 11.2s: Slow arc around unfurling bloom
+    const p = easeInOutQuad((timeSec - 5.2) / 6.0);
     baseAngle = THREE.MathUtils.lerp(0.24, 0.92, p);
     baseR = THREE.MathUtils.lerp(7.9, 6.7, p) * aspectScale;
     baseY = THREE.MathUtils.lerp(0.05, 1.9, p);
     lookY = THREE.MathUtils.lerp(-0.58, 0.12, p);
-  } else if (timeSec < 16.8) {
-    // 11.8 -> 16.8s: Macro sweep past crisp green stem phrases then upward beneath the canopy
-    const p = smoothstep(11.8, 16.8, timeSec);
+  } else if (timeSec < 15.8) {
+    // 11.2 -> 15.8s: Macro sweep past green stem phrases then upward beneath canopy
+    const p = smoothstep(11.2, 15.8, timeSec);
     baseAngle = THREE.MathUtils.lerp(0.92, 2.08, p);
     const closeScale = aspect < 0.85 ? THREE.MathUtils.lerp(1.0, aspectScale, 0.55) : 1.0;
     baseR = (THREE.MathUtils.lerp(6.7, 3.85, Math.min(1, p * 1.25)) - Math.sin(p * Math.PI) * 0.2) * closeScale;
     baseY = THREE.MathUtils.lerp(1.9, -1.35, Math.min(1, p * 1.15)) + Math.max(0, p - 0.58) * 3.1;
     lookY = THREE.MathUtils.lerp(0.12, -0.88, Math.sin(p * Math.PI * 0.85));
-  } else if (timeSec < 21.8) {
-    // 16.8 -> 21.8s: Pull smoothly up into a high three-quarter top-down hero shot
-    const p = smoothstep(16.8, 21.8, timeSec);
-    baseAngle = THREE.MathUtils.lerp(2.08, 3.25, p);
+  } else if (timeSec < 20.2) {
+    // 15.8 -> 20.2s: High three-quarter top-down hero shot of the full bloomed rose
+    const p = smoothstep(15.8, 20.2, timeSec);
+    baseAngle = THREE.MathUtils.lerp(2.08, 3.45, p);
     baseR = THREE.MathUtils.lerp(3.85, 5.95, p) * aspectScale;
-    baseY = THREE.MathUtils.lerp(1.45, 5.85, p) * (aspect < 0.85 ? 1.12 : 1.0);
-    // Shift look target slightly down at end so flower sits beautifully above the final quote
-    const endLookY = aspect < 0.85 ? -0.92 : -0.45;
-    lookY = THREE.MathUtils.lerp(0.1, endLookY, p);
+    baseY = THREE.MathUtils.lerp(1.45, 5.75, p) * (aspect < 0.85 ? 1.12 : 1.0);
+    lookY = THREE.MathUtils.lerp(0.1, 0.05, p);
+  } else if (timeSec < 26.2) {
+    // 20.2 -> 26.2s: Smooth forward turn around to face her emerging 3D typographic portrait
+    const p = smoothstep(20.2, 26.2, timeSec);
+    baseAngle = THREE.MathUtils.lerp(3.45, Math.PI * 2.0, p);
+    const portraitDist = aspect < 0.85 ? 6.85 * Math.pow(0.85 / Math.max(0.42, aspect), 0.78) : 7.0;
+    const startR = 5.95 * aspectScale;
+    baseR = THREE.MathUtils.lerp(startR, portraitDist, p);
+    const startY = 5.75 * (aspect < 0.85 ? 1.12 : 1.0);
+    baseY = THREE.MathUtils.lerp(startY, 0.36, p);
+    const endLookY = aspect < 0.85 ? -0.58 : -0.18;
+    lookY = THREE.MathUtils.lerp(0.05, endLookY, p);
   } else {
-    // 21.8s+: Infinite tranquil hero orbit around the bloomed flower (never resets abruptly)
-    const orbitT = timeSec - 21.8;
-    baseAngle = 3.25 + orbitT * 0.14;
-    baseR = (5.95 + Math.sin(orbitT * 0.22) * 0.28) * aspectScale;
-    baseY = (5.85 + Math.cos(orbitT * 0.18) * 0.28) * (aspect < 0.85 ? 1.12 : 1.0);
-    lookY = aspect < 0.85 ? -0.92 : -0.45;
+    // 26.2s+: Gentle living front-facing sway so her portrait shows subtle 3D parallax
+    const swayT = timeSec - 26.2;
+    baseAngle = Math.PI * 2.0 + Math.sin(swayT * 0.28) * 0.13;
+    const portraitDist = aspect < 0.85 ? 6.85 * Math.pow(0.85 / Math.max(0.42, aspect), 0.78) : 7.0;
+    baseR = portraitDist + Math.sin(swayT * 0.2) * 0.18;
+    baseY = 0.36 + Math.cos(swayT * 0.24) * 0.14;
+    lookY = aspect < 0.85 ? -0.58 : -0.18;
   }
 
-  const finalAngle = baseAngle + yawOffset;
-  const finalY = Math.max(-2.6, baseY + pitchOffset * 3.4);
+  const maxYaw = timeSec >= 20.2 ? 0.42 : 0.75;
+  const clampedYaw = THREE.MathUtils.clamp(yawOffset, -maxYaw, maxYaw);
+  const finalAngle = baseAngle + clampedYaw;
+  const finalY = Math.max(-2.6, baseY + pitchOffset * 2.6);
 
   outPos.set(Math.sin(finalAngle) * baseR, finalY, Math.cos(finalAngle) * baseR);
   outLook.set(0, lookY, 0);
@@ -91,6 +146,8 @@ export default function FlowerScene({ renderApiRef, onReady }) {
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+
+    let disposed = false;
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
@@ -105,7 +162,7 @@ export default function FlowerScene({ renderApiRef, onReady }) {
     renderer.setSize(width, height);
     renderer.setClearColor(0x020206, 1);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.94;
+    renderer.toneMappingExposure = 0.96;
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -115,7 +172,7 @@ export default function FlowerScene({ renderApiRef, onReady }) {
     const camPos = new THREE.Vector3();
     const camLook = new THREE.Vector3();
 
-    // Subtle deep-space background stardust
+    // Deep-space background stardust
     const dustCount = 520;
     const dustPos = new Float32Array(dustCount * 3);
     const dustSize = new Float32Array(dustCount);
@@ -128,7 +185,7 @@ export default function FlowerScene({ renderApiRef, onReady }) {
     };
     const dPink = new THREE.Color('#f9a8d4');
     const dWhite = new THREE.Color('#f8fafc');
-    const dMint = new THREE.Color('#86efac');
+    const dGold = new THREE.Color('#fde68a');
     const dTmp = new THREE.Color();
     for (let i = 0; i < dustCount; i++) {
       const r = 4.2 + rand() * 16.5;
@@ -140,9 +197,9 @@ export default function FlowerScene({ renderApiRef, onReady }) {
       dustSize[i] = 0.08 + rand() * 0.24;
       dustSeed[i] = rand();
       const pick = rand();
-      if (pick < 0.5) dTmp.copy(dPink);
-      else if (pick < 0.85) dTmp.copy(dWhite);
-      else dTmp.copy(dMint);
+      if (pick < 0.45) dTmp.copy(dPink);
+      else if (pick < 0.8) dTmp.copy(dWhite);
+      else dTmp.copy(dGold);
       dustColor[i * 3 + 0] = dTmp.r;
       dustColor[i * 3 + 1] = dTmp.g;
       dustColor[i * 3 + 2] = dTmp.b;
@@ -160,10 +217,8 @@ export default function FlowerScene({ renderApiRef, onReady }) {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    const dustPoints = new THREE.Points(dustGeo, dustMat);
-    scene.add(dustPoints);
+    scene.add(new THREE.Points(dustGeo, dustMat));
 
-    // Build Unicode text atlas & 22,186 instanced word quads
     const atlas = createTextAtlas();
     const attrs = generateFlowerAttributes(atlas.aspectRatios, atlas.cellUV);
 
@@ -174,15 +229,59 @@ export default function FlowerScene({ renderApiRef, onReady }) {
     instGeo.attributes.uv = basePlane.attributes.uv;
     instGeo.instanceCount = TOTAL_SENTENCES;
 
-    instGeo.setAttribute('aScatterPos', new THREE.InstancedBufferAttribute(attrs.scatterPos, 3));
-    instGeo.setAttribute('aBudPos', new THREE.InstancedBufferAttribute(attrs.budPos, 3));
+    // Pack flower + portrait attributes cleanly into 8 instanced vec3/vec4 attributes (10 total with position & uv)
+    const scatterDelay = new Float32Array(TOTAL_SENTENCES * 4);
+    const budRole = new Float32Array(TOTAL_SENTENCES * 4);
+    const colorBright = new Float32Array(TOTAL_SENTENCES * 4);
+    const initialScales = new Float32Array(TOTAL_SENTENCES * 4);
+    const initialPortraitPosOrder = new Float32Array(TOTAL_SENTENCES * 4);
+    const initialPortraitColBright = new Float32Array(TOTAL_SENTENCES * 4);
+
+    for (let i = 0; i < TOTAL_SENTENCES; i++) {
+      scatterDelay[i * 4 + 0] = attrs.scatterPos[i * 3 + 0];
+      scatterDelay[i * 4 + 1] = attrs.scatterPos[i * 3 + 1];
+      scatterDelay[i * 4 + 2] = attrs.scatterPos[i * 3 + 2];
+      scatterDelay[i * 4 + 3] = attrs.delays[i];
+
+      budRole[i * 4 + 0] = attrs.budPos[i * 3 + 0];
+      budRole[i * 4 + 1] = attrs.budPos[i * 3 + 1];
+      budRole[i * 4 + 2] = attrs.budPos[i * 3 + 2];
+      budRole[i * 4 + 3] = attrs.roles[i];
+
+      colorBright[i * 4 + 0] = attrs.colors[i * 3 + 0];
+      colorBright[i * 4 + 1] = attrs.colors[i * 3 + 1];
+      colorBright[i * 4 + 2] = attrs.colors[i * 3 + 2];
+      colorBright[i * 4 + 3] = attrs.brightness[i];
+
+      initialScales[i * 4 + 0] = attrs.scales[i * 2 + 0];
+      initialScales[i * 4 + 1] = attrs.scales[i * 2 + 1];
+      initialScales[i * 4 + 2] = attrs.scales[i * 2 + 0];
+      initialScales[i * 4 + 3] = attrs.scales[i * 2 + 1];
+
+      initialPortraitPosOrder[i * 4 + 0] = attrs.bloomPos[i * 3 + 0];
+      initialPortraitPosOrder[i * 4 + 1] = attrs.bloomPos[i * 3 + 1];
+      initialPortraitPosOrder[i * 4 + 2] = attrs.bloomPos[i * 3 + 2];
+      initialPortraitPosOrder[i * 4 + 3] = 0;
+
+      initialPortraitColBright[i * 4 + 0] = attrs.colors[i * 3 + 0];
+      initialPortraitColBright[i * 4 + 1] = attrs.colors[i * 3 + 1];
+      initialPortraitColBright[i * 4 + 2] = attrs.colors[i * 3 + 2];
+      initialPortraitColBright[i * 4 + 3] = attrs.brightness[i];
+    }
+
+    instGeo.setAttribute('aScatterDelay', new THREE.InstancedBufferAttribute(scatterDelay, 4));
+    instGeo.setAttribute('aBudRole', new THREE.InstancedBufferAttribute(budRole, 4));
     instGeo.setAttribute('aBloomPos', new THREE.InstancedBufferAttribute(attrs.bloomPos, 3));
-    instGeo.setAttribute('aColor', new THREE.InstancedBufferAttribute(attrs.colors, 3));
-    instGeo.setAttribute('aScale', new THREE.InstancedBufferAttribute(attrs.scales, 2));
+    instGeo.setAttribute('aColorBright', new THREE.InstancedBufferAttribute(colorBright, 4));
     instGeo.setAttribute('aUvRect', new THREE.InstancedBufferAttribute(attrs.uvRects, 4));
-    instGeo.setAttribute('aDelay', new THREE.InstancedBufferAttribute(attrs.delays, 1));
-    instGeo.setAttribute('aBrightness', new THREE.InstancedBufferAttribute(attrs.brightness, 1));
-    instGeo.setAttribute('aRole', new THREE.InstancedBufferAttribute(attrs.roles, 1));
+
+    const scalesAttr = new THREE.InstancedBufferAttribute(initialScales, 4);
+    const portraitPosOrderAttr = new THREE.InstancedBufferAttribute(initialPortraitPosOrder, 4);
+    const portraitColBrightAttr = new THREE.InstancedBufferAttribute(initialPortraitColBright, 4);
+
+    instGeo.setAttribute('aScales', scalesAttr);
+    instGeo.setAttribute('aPortraitPosOrder', portraitPosOrderAttr);
+    instGeo.setAttribute('aPortraitColBright', portraitColBrightAttr);
     instGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 32);
 
     const wordMat = new THREE.ShaderMaterial({
@@ -204,18 +303,17 @@ export default function FlowerScene({ renderApiRef, onReady }) {
     flowerMesh.frustumCulled = false;
     scene.add(flowerMesh);
 
-    // Postprocessing bloom
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),
       0.32,
-      0.42,
+      0.40,
       0.46
     );
     composer.addPass(bloomPass);
 
-    // Gentle touch / mouse tilt interaction
+    // Gentle touch / mouse tilt
     let isDragging = false;
     let lastX = 0;
     let lastY = 0;
@@ -235,8 +333,8 @@ export default function FlowerScene({ renderApiRef, onReady }) {
       const dy = e.clientY - lastY;
       lastX = e.clientX;
       lastY = e.clientY;
-      targetYaw = THREE.MathUtils.clamp(targetYaw - dx * 0.005, -0.75, 0.75);
-      targetPitch = THREE.MathUtils.clamp(targetPitch + dy * 0.0035, -0.35, 0.42);
+      targetYaw = THREE.MathUtils.clamp(targetYaw - dx * 0.0045, -0.75, 0.75);
+      targetPitch = THREE.MathUtils.clamp(targetPitch + dy * 0.0032, -0.35, 0.38);
     };
     const onPointerUp = () => {
       isDragging = false;
@@ -271,6 +369,11 @@ export default function FlowerScene({ renderApiRef, onReady }) {
       wordMat.uniforms.uIdleBlend.value = idleBlend;
       dustMat.uniforms.uTime.value = idle ? idleClock : t;
 
+      // Subtle glowing halo around her portrait while keeping eyes/glasses/smile crisp
+      const portraitBloomFade = idle ? 0.0 : smoothstep(20.2, 26.2, t);
+      bloomPass.strength = THREE.MathUtils.lerp(0.32, 0.28, portraitBloomFade);
+      bloomPass.threshold = THREE.MathUtils.lerp(0.46, 0.44, portraitBloomFade);
+
       computeCameraPose(
         idle ? idleClock : t,
         camera.aspect,
@@ -303,10 +406,30 @@ export default function FlowerScene({ renderApiRef, onReady }) {
       renderApiRef.current = { renderAtTime };
     }
 
-    renderAtTime(0, { idle: true, instant: true });
-    if (onReady) onReady();
+    // Load portrait point cloud before signaling ready so both capture & live playback have it immediately
+    fetch('./portrait.bin')
+      .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`portrait.bin HTTP ${res.status}`))))
+      .then((buf) => {
+        if (disposed) return;
+        const unpacked = unpackPortraitBin(buf, attrs.scales);
+        portraitPosOrderAttr.array.set(unpacked.pPosOrder);
+        portraitColBrightAttr.array.set(unpacked.pColBright);
+        scalesAttr.array.set(unpacked.packedScales);
+        portraitPosOrderAttr.needsUpdate = true;
+        portraitColBrightAttr.needsUpdate = true;
+        scalesAttr.needsUpdate = true;
+      })
+      .catch((err) => {
+        console.warn('[FlowerScene] Could not load portrait.bin:', err);
+      })
+      .finally(() => {
+        if (disposed) return;
+        renderAtTime(0, { idle: true, instant: true });
+        if (onReady) onReady();
+      });
 
     return () => {
+      disposed = true;
       ro.disconnect();
       dom.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);

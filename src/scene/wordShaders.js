@@ -1,13 +1,14 @@
 export const WORD_VERTEX_SHADER = /* glsl */ `
-  attribute vec3 aScatterPos;
-  attribute vec3 aBudPos;
-  attribute vec3 aBloomPos;
-  attribute vec3 aColor;
-  attribute vec2 aScale;
-  attribute vec4 aUvRect;
-  attribute float aDelay;
-  attribute float aBrightness;
-  attribute float aRole;
+  // Packed instanced attributes (total 10 attributes — well under WebGL's 16 limit)
+  attribute vec4 aScatterDelay;      // xyz = scatterPos, w = delay
+  attribute vec4 aBudRole;           // xyz = budPos, w = role
+  attribute vec3 aBloomPos;          // xyz = bloomPos
+  attribute vec4 aColorBright;       // rgb = flowerColor, w = flowerBrightness
+  attribute vec4 aScales;            // xy = flowerScale, zw = portraitScale
+  attribute vec4 aUvRect;            // xy = uvMin, zw = uvMax
+
+  attribute vec4 aPortraitPosOrder;  // xyz = portraitPos, w = morphOrder
+  attribute vec4 aPortraitColBright; // rgb = portraitColor, w = portraitBrightness
 
   uniform float uTime;
   uniform float uIdleTime;
@@ -34,61 +35,89 @@ export const WORD_VERTEX_SHADER = /* glsl */ `
   }
 
   void main() {
-    // 1. Slow, graceful assembly phase: 0.0s -> 5.8s
-    float startA = aDelay * 1.45;
-    float assembleRaw = clamp((uTime - startA) / 4.2, 0.0, 1.0);
+    vec3 aScatterPos = aScatterDelay.xyz;
+    float aDelay = aScatterDelay.w;
+    vec3 aBudPos = aBudRole.xyz;
+    float aRole = aBudRole.w;
+    vec3 aColor = aColorBright.rgb;
+    float aBrightness = aColorBright.w;
+    vec2 aScale = aScales.xy;
+    vec2 aPortraitScale = aScales.zw;
+    vec3 aPortraitPos = aPortraitPosOrder.xyz;
+    float aPortraitOrder = aPortraitPosOrder.w;
+    vec3 aPortraitColor = aPortraitColBright.rgb;
+    float aPortraitBright = aPortraitColBright.w;
+
+    // 1. Graceful assembly phase: 0.0s -> 5.2s
+    float startA = aDelay * 1.35;
+    float assembleRaw = clamp((uTime - startA) / 3.85, 0.0, 1.0);
     float assembleT = easeOutCubic(assembleRaw) * (1.0 - uIdleBlend);
 
-    // Helical swirl decays cleanly as phrases settle into bud/stem
     float swirlAngle = pow(1.0 - assembleT, 2.0) * (2.6 + aDelay * 2.2)
                      + uIdleBlend * (uIdleTime * 0.045 + aDelay * 0.35);
     vec3 swirledScatter = rotateY(aScatterPos, swirlAngle);
     swirledScatter.xz *= 1.0 + (1.0 - assembleT) * 0.22;
 
-    // 2. Slow bloom phase: 5.1s -> 12.2s (inner rings open first, outer rings follow)
-    float ringLag = max(0.0, aRole - 2.0) * 1.6;
-    float startB = 5.1 + ringLag * 1.05 + aDelay * 0.55;
-    float bloomRaw = clamp((uTime - startB) / 5.2, 0.0, 1.0);
+    // 2. Bloom phase: 4.8s -> 11.2s
+    float ringLag = max(0.0, aRole - 2.0) * 1.45;
+    float startB = 4.8 + ringLag * 0.95 + aDelay * 0.45;
+    float bloomRaw = clamp((uTime - startB) / 4.8, 0.0, 1.0);
     float bloomT = easeInOutCubic(bloomRaw) * (1.0 - uIdleBlend);
 
-    vec3 targetPos = mix(aBudPos, aBloomPos, bloomT);
-    vec3 pos = mix(swirledScatter, targetPos, assembleT);
+    vec3 targetFlower = mix(aBudPos, aBloomPos, bloomT);
+    vec3 flowerPos = mix(swirledScatter, targetFlower, assembleT);
 
-    // Gentle living motion in both idle constellation and bloomed flower
+    // 3. Morph phase (flower -> her glowing 3D typographic portrait): 20.2s -> 26.2s
+    float morphStart = 20.2 + aPortraitOrder * 1.65;
+    float morphRaw = clamp((uTime - morphStart) / 4.15, 0.0, 1.0);
+    float morphT = easeInOutCubic(morphRaw) * (1.0 - uIdleBlend);
+
+    // Dreamy helical vortex swirl at mid-morph
+    float vortexEnv = sin(morphT * 3.14159265);
+    vec3 morphedPos = mix(flowerPos, aPortraitPos, morphT);
+    if (vortexEnv > 0.001) {
+      float vAngle = vortexEnv * (1.15 + aPortraitOrder * 1.45);
+      morphedPos = rotateY(morphedPos, vAngle);
+      morphedPos.xz *= 1.0 + vortexEnv * 0.28;
+      morphedPos.y += vortexEnv * (sin(aDelay * 14.0) * 0.35);
+    }
+
+    // Gentle living breath (softer during portrait so facial features stay razor sharp)
     float motionT = mix(uTime, uIdleTime, uIdleBlend);
-    float breathAmp = mix(0.015 + (aRole > 2.5 ? 0.095 : 0.014), 0.16, uIdleBlend);
-    float phase = aDelay * 18.0 + pos.x * 0.65 + pos.y * 0.45;
-    pos.y += sin(motionT * 0.85 + phase) * breathAmp;
-    pos.x += cos(motionT * 0.62 + phase * 1.3) * breathAmp * 0.65;
-    if (aRole > 2.5) {
-      pos = rotateY(pos, motionT * 0.055);
+    float flowerBreath = 0.015 + (aRole > 2.5 ? 0.095 : 0.014);
+    float portraitBreath = 0.007;
+    float breathAmp = mix(mix(flowerBreath, portraitBreath, morphT), 0.16, uIdleBlend);
+    float phase = aDelay * 18.0 + morphedPos.x * 0.65 + morphedPos.y * 0.45;
+    morphedPos.y += sin(motionT * 0.9 + phase) * breathAmp;
+    morphedPos.x += cos(motionT * 0.68 + phase * 1.3) * breathAmp * 0.55;
+    if (aRole > 2.5 && morphT < 0.5) {
+      morphedPos = rotateY(morphedPos, motionT * 0.055 * (1.0 - morphT * 2.0));
     }
 
     // Billboard horizontally toward camera while preserving 3D perspective
     vec3 camRight = vec3(modelViewMatrix[0][0], modelViewMatrix[1][0], modelViewMatrix[2][0]);
     vec3 camUp = vec3(modelViewMatrix[0][1], modelViewMatrix[1][1], modelViewMatrix[2][1]);
 
-    float sizeMul = mix(1.42, 1.0, assembleT);
+    float flowerSizeMul = mix(1.42, 1.0, assembleT);
     if (aRole > 1.5 && aRole < 2.6) {
-      sizeMul *= mix(0.92, 1.05, bloomT);
+      flowerSizeMul *= mix(0.92, 1.05, bloomT);
     }
-    sizeMul *= mix(1.0, 0.9, uIdleBlend);
+    vec2 curScale = mix(aScale * flowerSizeMul, aPortraitScale, morphT);
+    curScale *= mix(1.0, 0.9, uIdleBlend);
 
-    vec3 worldOffset = camRight * (position.x * aScale.x * sizeMul)
-                     + camUp * (position.y * aScale.y * sizeMul);
+    vec3 worldOffset = camRight * (position.x * curScale.x)
+                     + camUp * (position.y * curScale.y);
 
-    vec4 mvPosition = modelViewMatrix * vec4(pos + worldOffset, 1.0);
+    vec4 mvPosition = modelViewMatrix * vec4(morphedPos + worldOffset, 1.0);
     float dist = max(0.01, -mvPosition.z);
 
-    // Smooth near-camera fade so macro sweep never flashes white
     float nearFade = smoothstep(0.95, 2.35, dist);
-    float farFade = 1.0 - smoothstep(11.5, 24.0, dist);
+    float farFade = 1.0 - smoothstep(12.0, 26.0, dist);
 
     float introFade = mix(smoothstep(0.0, 0.55, uTime + (1.0 - aDelay) * 0.25), 1.0, uIdleBlend);
     float densityFade = mix(mix(0.45, 1.0, assembleT), 0.26, uIdleBlend);
-    float roleAlpha = aRole > 2.5 ? 0.68 : 1.0;
+    float roleAlpha = mix(aRole > 2.5 ? 0.68 : 1.0, 1.0, morphT);
 
-    // Only keep a whisper of sparse phrases bright during idle pre-play screen
     float idleHeroBoost = (aRole > 2.5 || aBrightness > 0.42) ? 1.0 : 0.42;
     float idleMask = mix(1.0, idleHeroBoost, uIdleBlend);
 
@@ -96,8 +125,9 @@ export const WORD_VERTEX_SHADER = /* glsl */ `
       mix(aUvRect.x, aUvRect.z, uv.x),
       mix(aUvRect.y, aUvRect.w, uv.y)
     );
-    vColor = aColor;
-    vBrightness = aBrightness * mix(1.08, 1.0, bloomT * 0.12);
+    vColor = mix(aColor, aPortraitColor, morphT);
+    float fBright = aBrightness * mix(1.08, 1.0, bloomT * 0.12);
+    vBrightness = mix(fBright, aPortraitBright, morphT) + vortexEnv * 0.08;
     vAlpha = nearFade * farFade * introFade * densityFade * roleAlpha * idleMask;
 
     gl_Position = projectionMatrix * mvPosition;
@@ -118,7 +148,7 @@ export const WORD_FRAGMENT_SHADER = /* glsl */ `
     if (alpha < 0.03) discard;
 
     vec3 col = vColor * tex.rgb * vBrightness;
-    gl_FragColor = vec4(col, alpha * 0.42);
+    gl_FragColor = vec4(col, alpha * 0.46);
   }
 `;
 

@@ -40,6 +40,7 @@ export function createAmbientAudio() {
   let started = false;
   let paused = false;
   let bloomChimed = false;
+  let portraitChimed = false;
   let quoteChimed = false;
 
   const ensureContext = () => {
@@ -169,6 +170,7 @@ export function createAmbientAudio() {
       started = true;
       paused = false;
       bloomChimed = false;
+      portraitChimed = false;
       quoteChimed = false;
       chordIndex = 0;
       filterNode.frequency.setValueAtTime(480, c.currentTime);
@@ -178,6 +180,7 @@ export function createAmbientAudio() {
 
     restart() {
       bloomChimed = false;
+      portraitChimed = false;
       quoteChimed = false;
       chordIndex = 0;
       if (!started) {
@@ -203,11 +206,15 @@ export function createAmbientAudio() {
       const targetFreq = 460 + openFactor * 720;
       filterNode.frequency.setTargetAtTime(targetFreq, ctx.currentTime, 0.45);
 
-      if (!bloomChimed && t >= 6.2) {
+      if (!bloomChimed && t >= 6.0) {
         bloomChimed = true;
-        playChime([523.25, 659.25, 783.99], 0.026); // C5, E5, G5
+        playChime([523.25, 659.25, 783.99], 0.025); // C5, E5, G5
       }
-      if (!quoteChimed && t >= 21.0) {
+      if (!portraitChimed && t >= 21.0) {
+        portraitChimed = true;
+        playChime([440.0, 554.37, 659.25, 880.0], 0.024); // warm lift as flower turns into her portrait
+      }
+      if (!quoteChimed && t >= 27.5) {
         quoteChimed = true;
         playChime([587.33, 698.46, 880.0, 1046.5], 0.022); // D5, F5, A5, C6
       }
