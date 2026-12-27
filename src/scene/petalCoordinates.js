@@ -102,8 +102,13 @@ export function generateFlowerAttributes(aspectRatios, cellUV) {
 
   const tmpColor = new THREE.Color();
 
-  // Hero phrases indices for stem & ambient close-ups (English, French, Spanish, Portuguese, Korean, Russian, Hindi, Serbian, Japanese, German, Ukrainian, Arabic)
-  const heroLangs = [0, 1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 14, 16, 17, 18, 21, 22, 32, 50, 73, 83, 84];
+  // Hero phrases indices for stem & ambient close-ups (Kazakh indices 49 & 117 weighted heavily!)
+  const kazakhIdxA = 49; // Мен сені жақсы көремін
+  const kazakhIdxB = Math.min(langCount - 1, 117); // Мен сені сүйемін
+  const heroLangs = [
+    kazakhIdxA, kazakhIdxA, kazakhIdxB, kazakhIdxB, kazakhIdxA, kazakhIdxB,
+    0, 1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 14, 16, 17, 18, 21, 22, 32, 50, 73, 83, 84,
+  ];
 
   const writeCommon = (i, langIdx, hScale, bright, role, delayVal) => {
     const aspect = aspectRatios[langIdx];
@@ -130,10 +135,10 @@ export function generateFlowerAttributes(aspectRatios, cellUV) {
 
   let idx = 0;
 
-  // 1. Stem (2,600 instances)
-  const stemCount = 2600;
+  // 1. Stem (3,750 instances for 32,000 density)
+  const stemCount = 3750;
   for (let s = 0; s < stemCount; s++, idx++) {
-    const isHero = s < 180;
+    const isHero = s < 240;
     const t = Math.pow(rng(), 0.92);
     const y = lerp(-4.25, -0.22, t);
     const [cx, cz] = stemCenter(y);
@@ -162,20 +167,20 @@ export function generateFlowerAttributes(aspectRatios, cellUV) {
 
     const langIdx = isHero
       ? heroLangs[Math.floor(rng() * heroLangs.length)]
-      : Math.floor(rng() * langCount);
+      : (rng() < 0.08 ? (rng() < 0.5 ? kazakhIdxA : kazakhIdxB) : Math.floor(rng() * langCount));
 
-    const hScale = isHero ? 0.11 + rng() * 0.065 : 0.036 + rng() * 0.026;
-    const bright = isHero ? 0.62 + rng() * 0.18 : 0.13 + rng() * 0.11;
+    const hScale = isHero ? 0.105 + rng() * 0.06 : 0.034 + rng() * 0.024;
+    const bright = isHero ? 0.56 + rng() * 0.16 : 0.11 + rng() * 0.09;
     writeCommon(idx, langIdx, hScale, bright, 0.0, t * 0.55 + rng() * 0.25);
   }
 
-  // 2. Leaves (1,500 instances across 3 graceful curved leaves)
+  // 2. Leaves (2,150 instances across 3 graceful curved leaves)
   const leavesConfig = [
     { baseY: -2.45, phi: 0.45, len: 2.35, width: 1.02, droop: 0.48 },
     { baseY: -1.78, phi: 2.65, len: 2.15, width: 0.96, droop: 0.36 },
     { baseY: -1.25, phi: 4.55, len: 1.78, width: 0.82, droop: 0.28 },
   ];
-  const leafTotal = 1500;
+  const leafTotal = 2150;
   for (let l = 0; l < leafTotal; l++, idx++) {
     const leaf = leavesConfig[l % leavesConfig.length];
     const [cx, cz] = stemCenter(leaf.baseY);
@@ -183,7 +188,7 @@ export function generateFlowerAttributes(aspectRatios, cellUV) {
     const u = (rng() - 0.5) * 2.0;
     const wProfile = Math.sin(Math.pow(v, 0.65) * Math.PI);
 
-    const isLeafHero = l < 80;
+    const isLeafHero = l < 110;
     const dist = v * leaf.len;
     const lx = dist;
     const ly = Math.sin(v * Math.PI * 0.65) * 0.45 - Math.pow(v, 2.0) * leaf.droop + (isLeafHero ? (rng() - 0.5) * 0.18 : 0);
@@ -191,7 +196,6 @@ export function generateFlowerAttributes(aspectRatios, cellUV) {
 
     const [bx, by, bz] = rotateAroundY(lx, ly, lz, leaf.phi);
 
-    // Leaves start slightly folded upward in bud phase, then open out
     const budLift = v * 0.48;
     budPos[idx * 3 + 0] = cx + bx * 0.76;
     budPos[idx * 3 + 1] = leaf.baseY + by + budLift;
@@ -206,14 +210,14 @@ export function generateFlowerAttributes(aspectRatios, cellUV) {
 
     const langIdx = isLeafHero
       ? heroLangs[Math.floor(rng() * heroLangs.length)]
-      : Math.floor(rng() * langCount);
-    const hScale = isLeafHero ? 0.105 + rng() * 0.05 : 0.038 + rng() * 0.025;
-    const bright = isLeafHero ? 0.58 + rng() * 0.18 : 0.14 + rng() * 0.10;
+      : (rng() < 0.08 ? (rng() < 0.5 ? kazakhIdxA : kazakhIdxB) : Math.floor(rng() * langCount));
+    const hScale = isLeafHero ? 0.10 + rng() * 0.048 : 0.036 + rng() * 0.023;
+    const bright = isLeafHero ? 0.52 + rng() * 0.16 : 0.12 + rng() * 0.085;
     writeCommon(idx, langIdx, hScale, bright, 0.0, 0.25 + v * 0.45 + rng() * 0.2);
   }
 
-  // 3. Calyx Sepals (700 instances, 5 sepals cradling the bloom base)
-  const sepalCount = 700;
+  // 3. Calyx Sepals (1,000 instances, 5 sepals cradling the bloom base)
+  const sepalCount = 1000;
   for (let sp = 0; sp < sepalCount; sp++, idx++) {
     const sepalIdx = sp % 5;
     const phi = (sepalIdx / 5) * Math.PI * 2 + 0.3;
@@ -235,11 +239,11 @@ export function generateFlowerAttributes(aspectRatios, cellUV) {
     setColorHex(colors, idx, tmpColor);
 
     const langIdx = Math.floor(rng() * langCount);
-    writeCommon(idx, langIdx, 0.036 + rng() * 0.022, 0.15 + rng() * 0.09, 0.0, 0.3 + v * 0.35);
+    writeCommon(idx, langIdx, 0.034 + rng() * 0.02, 0.125 + rng() * 0.075, 0.0, 0.3 + v * 0.35);
   }
 
-  // 4. Warm Glowing Center / Stamen Core (1,800 instances)
-  const coreCount = 1800;
+  // 4. Warm Glowing Center / Stamen Core (2,600 instances)
+  const coreCount = 2600;
   for (let c = 0; c < coreCount; c++, idx++) {
     const t = c / coreCount;
     const theta = c * GOLDEN_ANGLE;
@@ -249,7 +253,6 @@ export function generateFlowerAttributes(aspectRatios, cellUV) {
     const px = Math.cos(theta) * r;
     const pz = Math.sin(theta) * r;
 
-    // Tighter vertically in bud
     budPos[idx * 3 + 0] = px * 0.55;
     budPos[idx * 3 + 1] = yCore + 0.16;
     budPos[idx * 3 + 2] = pz * 0.55;
@@ -263,11 +266,11 @@ export function generateFlowerAttributes(aspectRatios, cellUV) {
     setColorHex(colors, idx, tmpColor);
 
     const langIdx = Math.floor(rng() * langCount);
-    writeCommon(idx, langIdx, 0.032 + rng() * 0.02, 0.08 + (1 - t) * 0.075, 1.0, 0.15 + rng() * 0.4);
+    writeCommon(idx, langIdx, 0.03 + rng() * 0.018, 0.068 + (1 - t) * 0.065, 1.0, 0.15 + rng() * 0.4);
   }
 
-  // 5. Floating Ambient Halo Phrases (386 instances around the flower silhouette)
-  const ambientCount = 386;
+  // 5. Floating Ambient Halo Phrases (600 instances around the flower silhouette)
+  const ambientCount = 600;
   const petalBudget = TOTAL_SENTENCES - idx - ambientCount;
 
   // 6. Multi-layered 3D Petals (~15,200 instances across 6 concentric rings)
@@ -346,15 +349,15 @@ export function generateFlowerAttributes(aspectRatios, cellUV) {
       const isEdgeHero = edgeDist > 0.88 && rng() < 0.04;
       const langIdx = isEdgeHero
         ? heroLangs[Math.floor(rng() * heroLangs.length)]
-        : Math.floor(rng() * langCount);
+        : (rng() < 0.08 ? (rng() < 0.5 ? kazakhIdxA : kazakhIdxB) : Math.floor(rng() * langCount));
 
       const hScale = isEdgeHero
-        ? 0.068 + rng() * 0.03
-        : 0.029 + rng() * 0.02 + ringFrac * 0.007;
-      // Emphasize petal edges and tips while keeping interiors velvety and dark enough for 3D depth
+        ? 0.064 + rng() * 0.028
+        : 0.027 + rng() * 0.018 + ringFrac * 0.006;
+      // Slightly gentler brightness (~0.84x) for richer velvet glow at 32k density
       const bright = isEdgeHero
-        ? 0.58 + rng() * 0.16
-        : 0.055 + v * 0.095 + (edgeDist > 0.8 ? 0.16 : 0.0) + rng() * 0.03;
+        ? 0.49 + rng() * 0.14
+        : 0.046 + v * 0.08 + (edgeDist > 0.8 ? 0.135 : 0.0) + rng() * 0.025;
 
       const delayVal = 0.2 + ringFrac * 0.42 + v * 0.22 + rng() * 0.16;
       writeCommon(idx, langIdx, hScale, bright, 2.0 + ringFrac * 0.5, delayVal);

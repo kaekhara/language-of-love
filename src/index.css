@@ -198,6 +198,54 @@ body,
   color: rgba(241, 245, 249, 0.52);
 }
 
+/* ---------- Language Switcher ---------- */
+.lang-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 207, 232, 0.24);
+  background: rgba(12, 12, 20, 0.58);
+  backdrop-filter: blur(10px);
+}
+
+.start-lang {
+  position: absolute;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+}
+
+.lang-pill button {
+  border: none;
+  background: transparent;
+  color: rgba(226, 232, 240, 0.62);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  padding: 5px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease;
+}
+
+.lang-pill.compact button {
+  font-size: 9px;
+  padding: 4px 7px;
+}
+
+.lang-pill button.active {
+  background: rgba(244, 114, 182, 0.34);
+  color: #ffffff;
+}
+
+.rotate-hint {
+  margin-top: 10px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: rgba(249, 168, 212, 0.72);
+}
+
 /* ---------- Top HUD ---------- */
 .top-hud {
   position: absolute;

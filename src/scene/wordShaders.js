@@ -7,12 +7,13 @@ export const WORD_VERTEX_SHADER = /* glsl */ `
   attribute vec4 aScales;            // xy = flowerScale, zw = portraitScale
   attribute vec4 aUvRect;            // xy = uvMin, zw = uvMax
 
-  attribute vec4 aPortraitPosOrder;  // xyz = portraitPos, w = morphOrder
+  attribute vec4 aPortraitPosOrder;  // xyz = portraitPos, w = bit7(isBack) + stagger
   attribute vec4 aPortraitColBright; // rgb = portraitColor, w = portraitBrightness
 
   uniform float uTime;
   uniform float uIdleTime;
   uniform float uIdleBlend; // 1.0 before Play, 0.0 once started
+  uniform vec3 uCamDir;     // normalized camera direction from origin
 
   varying vec2 vUv;
   varying vec3 vColor;
@@ -44,7 +45,12 @@ export const WORD_VERTEX_SHADER = /* glsl */ `
     vec2 aScale = aScales.xy;
     vec2 aPortraitScale = aScales.zw;
     vec3 aPortraitPos = aPortraitPosOrder.xyz;
-    float aPortraitOrder = aPortraitPosOrder.w;
+
+    // Decode packed hemisphere flag (0 = front portrait, 1 = back/side 3D volume) and morph stagger
+    float rawOrder = aPortraitPosOrder.w;
+    float isBack = step(0.5, rawOrder);
+    float aPortraitOrder = fract(rawOrder * 2.0);
+
     vec3 aPortraitColor = aPortraitColBright.rgb;
     float aPortraitBright = aPortraitColBright.w;
 
@@ -67,7 +73,7 @@ export const WORD_VERTEX_SHADER = /* glsl */ `
     vec3 targetFlower = mix(aBudPos, aBloomPos, bloomT);
     vec3 flowerPos = mix(swirledScatter, targetFlower, assembleT);
 
-    // 3. Morph phase (flower -> her glowing 3D typographic portrait): 20.2s -> 26.2s
+    // 3. Morph phase (flower -> 3D volumetric portrait): 20.2s -> 26.2s
     float morphStart = 20.2 + aPortraitOrder * 1.65;
     float morphRaw = clamp((uTime - morphStart) / 4.15, 0.0, 1.0);
     float morphT = easeInOutCubic(morphRaw) * (1.0 - uIdleBlend);
@@ -82,10 +88,10 @@ export const WORD_VERTEX_SHADER = /* glsl */ `
       morphedPos.y += vortexEnv * (sin(aDelay * 14.0) * 0.35);
     }
 
-    // Gentle living breath (softer during portrait so facial features stay razor sharp)
+    // Gentle living breath
     float motionT = mix(uTime, uIdleTime, uIdleBlend);
     float flowerBreath = 0.015 + (aRole > 2.5 ? 0.095 : 0.014);
-    float portraitBreath = 0.007;
+    float portraitBreath = 0.006;
     float breathAmp = mix(mix(flowerBreath, portraitBreath, morphT), 0.16, uIdleBlend);
     float phase = aDelay * 18.0 + morphedPos.x * 0.65 + morphedPos.y * 0.45;
     morphedPos.y += sin(motionT * 0.9 + phase) * breathAmp;
@@ -93,6 +99,13 @@ export const WORD_VERTEX_SHADER = /* glsl */ `
     if (aRole > 2.5 && morphT < 0.5) {
       morphedPos = rotateY(morphedPos, motionT * 0.055 * (1.0 - morphT * 2.0));
     }
+
+    // Hemisphere visibility so front face stays razor crisp from 0° and back/side volume shines at 65°–180°
+    float frontVis = mix(0.16, 1.0, smoothstep(-0.38, 0.18, uCamDir.z));
+    float backVis = mix(0.12, 1.0, smoothstep(0.32, -0.18, uCamDir.z));
+    // Soft transition boost around side profile (|z| near 0) so 3D silhouette stays full from 65°–110°
+    float sideBoost = (1.0 - smoothstep(0.0, 0.55, abs(uCamDir.z))) * 0.26;
+    float hemiVis = mix(1.0, min(1.0, mix(frontVis, backVis, isBack) + sideBoost), morphT);
 
     // Billboard horizontally toward camera while preserving 3D perspective
     vec3 camRight = vec3(modelViewMatrix[0][0], modelViewMatrix[1][0], modelViewMatrix[2][0]);
@@ -111,8 +124,8 @@ export const WORD_VERTEX_SHADER = /* glsl */ `
     vec4 mvPosition = modelViewMatrix * vec4(morphedPos + worldOffset, 1.0);
     float dist = max(0.01, -mvPosition.z);
 
-    float nearFade = smoothstep(0.95, 2.35, dist);
-    float farFade = 1.0 - smoothstep(12.0, 26.0, dist);
+    float nearFade = smoothstep(0.75, 1.9, dist);
+    float farFade = 1.0 - smoothstep(13.0, 28.0, dist);
 
     float introFade = mix(smoothstep(0.0, 0.55, uTime + (1.0 - aDelay) * 0.25), 1.0, uIdleBlend);
     float densityFade = mix(mix(0.45, 1.0, assembleT), 0.26, uIdleBlend);
@@ -128,7 +141,7 @@ export const WORD_VERTEX_SHADER = /* glsl */ `
     vColor = mix(aColor, aPortraitColor, morphT);
     float fBright = aBrightness * mix(1.08, 1.0, bloomT * 0.12);
     vBrightness = mix(fBright, aPortraitBright, morphT) + vortexEnv * 0.08;
-    vAlpha = nearFade * farFade * introFade * densityFade * roleAlpha * idleMask;
+    vAlpha = nearFade * farFade * introFade * densityFade * roleAlpha * idleMask * hemiVis;
 
     gl_Position = projectionMatrix * mvPosition;
   }
@@ -148,7 +161,7 @@ export const WORD_FRAGMENT_SHADER = /* glsl */ `
     if (alpha < 0.03) discard;
 
     vec3 col = vColor * tex.rgb * vBrightness;
-    gl_FragColor = vec4(col, alpha * 0.46);
+    gl_FragColor = vec4(col, alpha * 0.48);
   }
 `;
 

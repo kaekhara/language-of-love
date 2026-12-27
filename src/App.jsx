@@ -3,13 +3,44 @@ import FlowerScene, { DURATION_INTRO } from './scene/FlowerScene.jsx';
 import { TOTAL_SENTENCES, TOTAL_LANGUAGES } from './data/languageData.js';
 import { createAmbientAudio } from './audio/ambientAudio.js';
 
-const PHASES = [
-  { id: 'bud', label: 'bud', start: 0.0 },
-  { id: 'stem', label: 'stem', start: 2.8 },
-  { id: 'bloom', label: 'bloom', start: 5.2 },
-  { id: 'you', label: 'you', start: 20.2 },
-  { id: 'quote', label: 'quote', start: 27.2 },
-];
+const COPY = {
+  kz: {
+    eyebrow: '117 тіл · 32 000 сөз',
+    forYou: (name) => `Саған арналады, ${name}`,
+    hint: 'дыбысты қосып, Play батырмасын бас',
+    sentencesLabel: 'сөйлем',
+    languagesLabel: 'тіл',
+    phases: [
+      { id: 'bud', label: 'бүршік', start: 0.0 },
+      { id: 'stem', label: 'сабақ', start: 2.8 },
+      { id: 'bloom', label: 'гүл', start: 5.2 },
+      { id: 'you', label: 'сен', start: 20.2 },
+      { id: 'quote', label: 'сөз', start: 27.2 },
+    ],
+    quoteLine1: '117 тілде 32 000 рет «Мен сені жақсы көремін» —',
+    quoteLine2: 'бірақ бұл да аздық етеді',
+    rotateHint: '360° — саусақпен айналдырып, жақындатуға болады',
+    replay: 'Қайта көру',
+  },
+  ru: {
+    eyebrow: '117 языков · 32 000 фраз',
+    forYou: (name) => `Для тебя, ${name}`,
+    hint: 'включи звук и нажми Play',
+    sentencesLabel: 'sentences',
+    languagesLabel: 'languages',
+    phases: [
+      { id: 'bud', label: 'bud', start: 0.0 },
+      { id: 'stem', label: 'stem', start: 2.8 },
+      { id: 'bloom', label: 'bloom', start: 5.2 },
+      { id: 'you', label: 'you', start: 20.2 },
+      { id: 'quote', label: 'quote', start: 27.2 },
+    ],
+    quoteLine1: '32 000 раз «Я тебя люблю» на 117 языках —',
+    quoteLine2: 'и всё равно этого мало',
+    rotateHint: '360° — можно покрутить и приблизить пальцами',
+    replay: 'Смотреть сначала',
+  },
+};
 
 function easeOutCubic(t) {
   const f = 1 - t;
@@ -77,6 +108,7 @@ export default function App() {
   const isCaptureMode = params.get('capture') === '1';
   const recipient = (params.get('to') || '').trim().slice(0, 48);
   const customMsg = (params.get('msg') || '').trim().slice(0, 180);
+  const initialLang = params.get('lang') === 'kz' ? 'kz' : 'ru';
 
   const renderApiRef = useRef(null);
   const audioRef = useRef(null);
@@ -88,10 +120,13 @@ export default function App() {
   const readyResolveRef = useRef(null);
   const sceneReadyRef = useRef(false);
 
+  const [lang, setLang] = useState(initialLang);
   const [started, setStarted] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [uiTime, setUiTime] = useState(0);
+
+  const t = COPY[lang] || COPY.ru;
 
   useEffect(() => {
     const audio = createAmbientAudio();
@@ -110,11 +145,19 @@ export default function App() {
           readyResolveRef.current = resolve;
         });
 
-    window.__SET_VIEW__ = ({ started: nextStarted = false, time = 0 } = {}) => {
+    window.__SET_VIEW__ = ({
+      started: nextStarted = false,
+      time = 0,
+      yawOffset = 0,
+      pitchOffset = 0,
+      zoom = 1.0,
+      lang: nextLang,
+    } = {}) => {
       const clamped = Math.max(0, Number(time) || 0);
       startedRef.current = Boolean(nextStarted);
       timeRef.current = clamped;
       idleTimeRef.current = clamped;
+      if (nextLang === 'kz' || nextLang === 'ru') setLang(nextLang);
       setStarted(Boolean(nextStarted));
       setUiTime(clamped);
       if (renderApiRef.current) {
@@ -122,6 +165,9 @@ export default function App() {
           idle: !nextStarted,
           idleTime: clamped,
           instant: true,
+          yawOffset,
+          pitchOffset,
+          zoom,
         });
       }
       return true;
@@ -183,10 +229,8 @@ export default function App() {
   }, [isCaptureMode]);
 
   const handleStart = () => {
-    // Unlock and start ambient audio synchronously inside the user gesture (iOS Safari requirement)
-    if (audioRef.current) {
-      audioRef.current.start();
-    }
+    if (audioRef.current) audioRef.current.start();
+    if (renderApiRef.current) renderApiRef.current.resetCamera();
     startedRef.current = true;
     pausedRef.current = false;
     timeRef.current = 0;
@@ -202,10 +246,9 @@ export default function App() {
     lastFrameRef.current = null;
     setIsPaused(false);
     setUiTime(0);
-    if (audioRef.current) {
-      audioRef.current.restart();
-    }
+    if (audioRef.current) audioRef.current.restart();
     if (renderApiRef.current) {
+      renderApiRef.current.resetCamera();
       renderApiRef.current.renderAtTime(0, { idle: false });
     }
   };
@@ -214,27 +257,24 @@ export default function App() {
     const next = !pausedRef.current;
     pausedRef.current = next;
     setIsPaused(next);
-    if (audioRef.current) {
-      audioRef.current.setPaused(next);
-    }
+    if (audioRef.current) audioRef.current.setPaused(next);
   };
 
   const handleToggleMute = () => {
     if (!audioRef.current) return;
-    const nextMuted = audioRef.current.toggleMute();
-    setIsMuted(nextMuted);
+    setIsMuted(audioRef.current.toggleMute());
   };
 
   const jumpToPhase = (sec) => {
     timeRef.current = sec;
     setUiTime(sec);
     if (renderApiRef.current) {
+      renderApiRef.current.resetCamera();
       renderApiRef.current.renderAtTime(sec, { idle: false });
     }
   };
 
-  // Counters
-  const sentProgress = easeOutCubic(Math.min(1, uiTime / 5.4));
+  const sentProgress = easeOutCubic(Math.min(1, uiTime / 5.2));
   const displayedSentences = Math.round(sentProgress * TOTAL_SENTENCES);
   const langProgress = easeOutCubic(Math.min(1, uiTime / 2.2));
   const displayedLanguages = Math.max(1, Math.round(langProgress * TOTAL_LANGUAGES));
@@ -245,20 +285,36 @@ export default function App() {
     <main className="experience">
       <FlowerScene renderApiRef={renderApiRef} onReady={handleSceneReady} />
 
-      {/* Subtle vignette for text legibility */}
       <div className="vignette" aria-hidden="true" />
 
       {/* Pre-Play Start Overlay */}
       <section className={`start-overlay ${started ? 'hidden' : ''}`} aria-hidden={started}>
-        <p className="start-eyebrow">117 languages · 22,186 phrases</p>
-        {recipient && <p className="start-for">Для тебя, {recipient}</p>}
+        <div className="lang-pill start-lang" role="group" aria-label="Language switch">
+          <button
+            type="button"
+            className={lang === 'kz' ? 'active' : ''}
+            onClick={() => setLang('kz')}
+          >
+            ҚАЗ
+          </button>
+          <button
+            type="button"
+            className={lang === 'ru' ? 'active' : ''}
+            onClick={() => setLang('ru')}
+          >
+            РУС
+          </button>
+        </div>
+
+        <p className="start-eyebrow">{t.eyebrow}</p>
+        {recipient && <p className="start-for">{t.forYou(recipient)}</p>}
         <h1 className="start-title">Language of Love</h1>
 
         <button
           type="button"
           className="play-orb"
           onClick={handleStart}
-          aria-label="Запустить анимацию"
+          aria-label="Play"
         >
           <span className="play-ring ring-a" aria-hidden="true" />
           <span className="play-ring ring-b" aria-hidden="true" />
@@ -267,21 +323,21 @@ export default function App() {
           </span>
         </button>
 
-        <p className="start-hint">включи звук и нажми Play</p>
+        <p className="start-hint">{t.hint}</p>
       </section>
 
       {/* Minimal In-Playback HUD */}
       <header className={`top-hud ${started ? 'visible' : ''} ${showQuote ? 'soft' : ''}`}>
         <div className="hud-counters">
           <div className="hud-block">
-            <span className="hud-label">sentences</span>
+            <span className="hud-label">{t.sentencesLabel}</span>
             <div className="hud-value-row">
               <span className="hud-value">{displayedSentences.toLocaleString('en-US')}</span>
-              <span className="hud-total">/ 22,186</span>
+              <span className="hud-total">/ 32,000</span>
             </div>
           </div>
           <div className="hud-block">
-            <span className="hud-label">languages</span>
+            <span className="hud-label">{t.languagesLabel}</span>
             <div className="hud-value-row">
               <span className="hud-value">{displayedLanguages}</span>
               <span className="hud-total">/ 117</span>
@@ -290,11 +346,27 @@ export default function App() {
         </div>
 
         <div className="controls">
+          <div className="lang-pill compact" role="group" aria-label="Language switch">
+            <button
+              type="button"
+              className={lang === 'kz' ? 'active' : ''}
+              onClick={() => setLang('kz')}
+            >
+              ҚАЗ
+            </button>
+            <button
+              type="button"
+              className={lang === 'ru' ? 'active' : ''}
+              onClick={() => setLang('ru')}
+            >
+              РУС
+            </button>
+          </div>
           <button
             type="button"
             className="icon-btn"
             onClick={handleToggleMute}
-            aria-label={isMuted ? 'Включить звук' : 'Выключить звук'}
+            aria-label={isMuted ? 'Sound on' : 'Mute'}
           >
             <VolumeIcon muted={isMuted} />
           </button>
@@ -302,7 +374,7 @@ export default function App() {
             type="button"
             className="icon-btn"
             onClick={handleTogglePause}
-            aria-label={isPaused ? 'Продолжить' : 'Пауза'}
+            aria-label={isPaused ? 'Play' : 'Pause'}
           >
             {isPaused ? <SmallPlayIcon /> : <PauseIcon />}
           </button>
@@ -310,7 +382,7 @@ export default function App() {
             type="button"
             className="icon-btn"
             onClick={handleReplay}
-            aria-label="Смотреть сначала"
+            aria-label={t.replay}
           >
             <ReplayIcon />
           </button>
@@ -320,19 +392,20 @@ export default function App() {
       {/* Final Poetic Quote Overlay */}
       <section className={`quote-overlay ${showQuote ? 'visible' : ''}`} aria-live="polite">
         <div className="quote-card">
-          {recipient && <p className="quote-for">Для тебя, {recipient}</p>}
+          {recipient && <p className="quote-for">{t.forYou(recipient)}</p>}
           {customMsg ? (
             <p className="quote-text">{customMsg}</p>
           ) : (
             <p className="quote-text">
-              22&nbsp;186 раз «Я&nbsp;тебя&nbsp;люблю» на&nbsp;117 языках —
+              {t.quoteLine1}
               <br />
-              <span>и&nbsp;всё&nbsp;равно этого мало</span>
+              <span>{t.quoteLine2}</span>
             </p>
           )}
+          <p className="rotate-hint">{t.rotateHint}</p>
           <button type="button" className="replay-pill" onClick={handleReplay}>
             <ReplayIcon />
-            <span>Смотреть сначала</span>
+            <span>{t.replay}</span>
           </button>
         </div>
       </section>
@@ -343,8 +416,8 @@ export default function App() {
           <div className="progress-fill" style={{ width: `${timelinePct}%` }} />
         </div>
         <div className="phase-dots">
-          {PHASES.map((ph, idx) => {
-            const next = PHASES[idx + 1];
+          {t.phases.map((ph, idx) => {
+            const next = t.phases[idx + 1];
             const isActive = uiTime >= ph.start && (!next || uiTime < next.start);
             const isPast = uiTime >= ph.start;
             return (

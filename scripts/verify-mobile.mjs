@@ -72,15 +72,16 @@ async function run() {
     await page.evaluate(() => document.fonts.ready);
 
     const shots = [
-      { file: '01_start_play.png', started: false, time: 1.0 },
-      { file: '02_flower_hero.png', started: true, time: 18.8 },
-      { file: '03_morph_swirl.png', started: true, time: 23.0 },
-      { file: '04_portrait.png', started: true, time: 26.6 },
-      { file: '05_final_quote.png', started: true, time: 29.0 },
+      { file: '01_start_play_kz.png', started: false, time: 1.0, lang: 'kz' },
+      { file: '02_flower_hero.png', started: true, time: 18.5, lang: 'kz' },
+      { file: '03_portrait_front.png', started: true, time: 26.8, yawOffset: 0, lang: 'kz' },
+      { file: '04_portrait_side.png', started: true, time: 26.8, yawOffset: 1.15, lang: 'kz' },
+      { file: '05_portrait_back.png', started: true, time: 26.8, yawOffset: 3.14, lang: 'kz' },
+      { file: '06_final_quote_kz.png', started: true, time: 29.0, yawOffset: 0, lang: 'kz' },
     ];
 
     for (const s of shots) {
-      await page.evaluate((view) => window.__SET_VIEW__(view), { started: s.started, time: s.time });
+      await page.evaluate((view) => window.__SET_VIEW__(view), s);
       // Allow CSS opacity transition to settle (disable transitions cleanly only if needed)
       await page.addStyleTag({ content: '*, *::before, *::after { transition-duration: 0s !important; }' }).catch(() => {});
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

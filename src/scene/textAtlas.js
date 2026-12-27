@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LANGUAGE_DATA } from '../data/languageData.js';
+import { LANGUAGE_DATA, EXTRA_KAZAKH_PHRASE } from '../data/languageData.js';
 
 const ATLAS_WIDTH = 2048;
 const ATLAS_HEIGHT = 2048;
@@ -21,7 +21,8 @@ export function createTextAtlas() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  const count = LANGUAGE_DATA.length;
+  const phrases = [...LANGUAGE_DATA.map((item) => item.text), EXTRA_KAZAKH_PHRASE];
+  const count = phrases.length; // 118 phrases in 4x30=120 grid
   const aspectRatios = new Float32Array(count);
   const uvHalfWidths = new Float32Array(count);
   const cellUV = new Float32Array(count * 4); // u0, v0, u1, v1
@@ -34,7 +35,7 @@ export function createTextAtlas() {
     const row = Math.floor(i / COLS);
     const xCenter = col * CELL_W + CELL_W * 0.5;
     const yCenter = row * CELL_H + CELL_H * 0.5;
-    const phrase = LANGUAGE_DATA[i].text;
+    const phrase = phrases[i];
 
     let fontSize = baseFontSize;
     ctx.font = `600 ${fontSize}px ${FONT_STACK}`;

@@ -1,5 +1,8 @@
-export const TOTAL_SENTENCES = 22186;
+export const TOTAL_SENTENCES = 32000;
 export const TOTAL_LANGUAGES = 117;
+
+// Extra poetic Kazakh variant rendered into spare atlas slot (grid has 120 slots)
+export const EXTRA_KAZAKH_PHRASE = 'Мен сені сүйемін';
 
 export const LANGUAGE_DATA = [
   { lang: 'English', text: 'I love you' },
